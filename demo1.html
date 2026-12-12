@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 1: evasión, transferencia y envenenamiento</title>
+<!-- Modelo simplificado con fines ilustrativos. Todos los porcentajes se calculan en directo con los modelos simplificados. -->
+<style>
+/* ===== Paleta y tipografía (idéntica al laboratorio) ===== */
+:root{
+  --paper:#efe6d8; --paper2:#e8dcc9; --ink:#111; --taupe:#8f795e; --sand:#b8a58a;
+  --soft:#d9cbb4; --ok:#5d6b4a; --bad:#7a2e20;
+  --serif: Georgia, 'Times New Roman', serif;
+  --sans: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace;
+  --fs: clamp(15px, 1.12vw, 23px);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  font-family:var(--sans); font-size:var(--fs); color:var(--ink);
+  background:
+    radial-gradient(circle at 12% 18%, rgba(255,255,255,.35) 0 1px, transparent 2px) 0 0/7px 7px,
+    radial-gradient(circle at 70% 60%, rgba(120,95,60,.07) 0 1px, transparent 2px) 0 0/5px 5px,
+    radial-gradient(ellipse at 20% 0%, #f5eee2 0%, transparent 60%),
+    radial-gradient(ellipse at 100% 100%, #e3d5bf 0%, transparent 55%),
+    var(--paper);
+  overflow:hidden;
+}
+#deco{position:fixed;inset:0;pointer-events:none;z-index:0}
+.app{position:relative;z-index:1;height:100vh;display:flex;flex-direction:column;padding:1.6vh 2.2vw 1vh}
+
+/* ===== Cabecera ===== */
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:2vw}
+h1{font-family:var(--serif);font-weight:900;text-transform:uppercase;letter-spacing:.02em;
+   font-size:clamp(28px,2.9vw,58px);margin:0;line-height:1}
+.subtitle{font-size:1.1em;color:var(--taupe);margin-top:.4vh;font-style:italic;font-family:var(--serif)}
+.tabs{display:flex;gap:.6vw}
+.tab{font:inherit;font-size:.9em;border:2px solid var(--ink);background:transparent;color:var(--ink);
+     padding:.5em 1em;border-radius:999px;cursor:pointer;transition:all .25s;white-space:nowrap}
+.tab.active{background:var(--ink);color:var(--paper)}
+.tab:hover:not(.active){background:rgba(17,17,17,.08)}
+
+.view{flex:1;min-height:0;display:none;margin-top:1.4vh;grid-template-columns:1.5fr 1fr;gap:2vw}
+.view.active{display:grid;animation:fadeIn .4s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ===== Gráfico ===== */
+.plotcol{display:flex;flex-direction:column;min-height:0;justify-content:center}
+.plotcol .plot{flex:0 1 auto;height:100%;max-height:calc((100vw*1.5/2.5 - 4vw)*0.7)}
+.plot{flex:1;min-height:0;position:relative}
+.plot svg{width:100%;height:100%;display:block;overflow:visible}
+.legend{display:flex;gap:.4em 1.5em;justify-content:center;font-size:.85em;margin-top:.3em;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:.45em;white-space:nowrap}
+.lg{width:.9em;height:.9em;border-radius:50%;display:inline-block}
+.lg.ben{background:var(--taupe)} .lg.mal{background:var(--ink)}
+.lg.poi{background:var(--ink);box-shadow:0 0 0 3px var(--sand)}
+.lg.tgt{background:var(--ink);box-shadow:0 0 0 3px var(--paper),0 0 0 5.5px var(--bad)}
+.ln{display:inline-block;width:2.2em;height:0;border-top:4px solid var(--ink)}
+.ln.dash{border-top:4px dashed var(--taupe)}
+.tagpoi{font-size:.8em;border:1.5px solid var(--sand);border-radius:999px;padding:0 .5em;color:var(--taupe)}
+
+.pt{transition:transform .45s cubic-bezier(.3,1.6,.5,1),opacity .3s;transform-box:fill-box;transform-origin:center}
+.pt.new{transform:scale(0);opacity:0}
+.ring{animation:pulse 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.22);opacity:.55}}
+.retrain{font-family:var(--serif);font-weight:900;font-size:26px;text-transform:uppercase;letter-spacing:.06em;opacity:0;transition:opacity .3s}
+.retrain.show{opacity:1}
+
+/* ===== Panel lateral ===== */
+.side{display:flex;flex-direction:column;min-height:0;gap:.75em}
+.lead{font-size:.92em;margin:0;line-height:1.35}
+.lead b{font-family:var(--serif)}
+.formula{font-family:var(--serif);font-style:italic;font-size:.9em;color:#4a4033;border:1.5px solid var(--sand);border-radius:999px;
+         padding:.3em .9em;background:rgba(255,255,255,.35);align-self:flex-start}
+.detector{position:relative;border:3px solid var(--ink);border-radius:22px;padding:.9em 1.3em;
+          background:rgba(255,255,255,.4);display:flex;flex-direction:column;gap:.55em}
+.drow{display:flex;flex-direction:column;gap:.35em}
+.drow + .drow{border-top:1.5px solid var(--soft);padding-top:.6em}
+.dhead{display:flex;align-items:center;gap:.6em;font-family:var(--serif);font-weight:900;text-transform:uppercase;font-size:1em}
+.dhead .ln{width:1.8em}
+.vline{display:flex;align-items:center;gap:.8em}
+.verdict{font-family:var(--serif);font-weight:900;text-transform:uppercase;text-align:center;white-space:nowrap;
+         font-size:clamp(20px,1.75vw,38px);letter-spacing:.03em;padding:.12em .5em;border-radius:12px;min-width:9.2em;
+         background:var(--ink);color:var(--paper);transition:background .4s,color .4s}
+.verdict.benign{background:var(--sand);color:var(--ink)}
+.verdict.flip{animation:flip .6s ease}
+@keyframes flip{0%{transform:scale(1);opacity:1}40%{transform:scale(.85);opacity:.2}100%{transform:scale(1);opacity:1}}
+.gauge{position:relative;flex:1;height:clamp(18px,2.2vh,30px);border-radius:999px;background:var(--soft);border:2px solid var(--ink)}
+.gauge .fill{height:100%;border-radius:999px;background:var(--ink);width:0;transition:width .6s cubic-bezier(.4,0,.2,1),background .4s}
+.gauge.benign .fill{background:var(--taupe)}
+.gauge .thr{position:absolute;left:50%;top:-7px;bottom:-7px;width:3px;background:var(--bad)}
+.gcap{font-size:.68em;color:var(--taupe);display:flex;justify-content:space-between}
+
+.controls{display:flex;gap:.6em;flex-wrap:wrap}
+.btn{font:inherit;font-weight:700;font-size:.88em;padding:.6em 1.1em;border-radius:999px;border:2px solid var(--ink);cursor:pointer;
+     background:var(--ink);color:var(--paper);transition:transform .15s,opacity .2s;display:inline-flex;align-items:center;gap:.5em}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn:hover:not(:disabled){transform:translateY(-2px)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn kbd{font-family:var(--mono);font-size:.75em;border:1px solid currentColor;border-radius:4px;padding:0 .35em;opacity:.7}
+.note{font-size:.8em;color:var(--bad);font-weight:600;display:flex;align-items:center;gap:.45em}
+.counter{font-size:.85em;display:flex;justify-content:space-between;align-items:baseline}
+.counter b{font-family:var(--serif);font-size:1.5em}
+
+.banner{border-radius:16px;background:var(--ok);color:var(--paper);text-align:center;padding:.45em .6em;
+        font-family:var(--serif);font-weight:900;text-transform:uppercase;letter-spacing:.03em;font-size:clamp(22px,1.95vw,42px);
+        opacity:0;transform:scale(.9);transition:opacity .45s,transform .45s cubic-bezier(.3,1.6,.5,1)}
+.banner.show{opacity:1;transform:none}
+.caption{font-family:var(--serif);font-weight:900;font-size:1.15em;text-align:center;opacity:0;transition:opacity .6s .15s;line-height:1.25}
+.caption.show{opacity:1}
+
+/* Envenenamiento */
+.slider{border:2px solid var(--ink);border-radius:16px;padding:.5em 1em .6em;background:rgba(255,255,255,.35)}
+.slider .top{display:flex;justify-content:space-between;align-items:baseline}
+.slider .k{font-family:var(--serif);font-weight:900;text-transform:uppercase;font-size:.95em}
+.slider .v{font-family:var(--serif);font-weight:900;font-size:1.7em;line-height:1}
+.slider .v small{font-size:.55em;color:var(--taupe)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:12px;border-radius:999px;background:var(--soft);
+  border:2px solid var(--ink);outline:none;margin:.55em 0 .15em}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:var(--ink);border:3px solid var(--paper);
+  box-shadow:0 0 0 2px var(--ink);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--ink);border:3px solid var(--paper);cursor:pointer}
+.ticks{display:flex;justify-content:space-between;font-size:.62em;color:var(--taupe)}
+.pbig{display:flex;justify-content:space-between;align-items:baseline}
+.pbig .pct{font-family:var(--serif);font-weight:900;font-size:clamp(34px,3.2vw,68px);line-height:1}
+.pbig .cap{font-size:.75em;color:var(--taupe);text-align:right}
+.acc{border-left:6px solid var(--taupe);background:rgba(255,255,255,.45);padding:.45em 1em;border-radius:0 12px 12px 0}
+.acc .v{font-family:var(--serif);font-weight:900;font-size:1.2em}
+.acc .k{font-size:.72em;color:var(--taupe)}
+.caption.poison{border-left:6px solid var(--bad);text-align:left;padding:.3em .8em;background:rgba(255,255,255,.45);border-radius:0 12px 12px 0}
+
+/* ===== Pie ===== */
+footer{display:flex;justify-content:space-between;font-size:.68em;color:var(--taupe);padding-top:.6vh;border-top:1px solid var(--sand);margin-top:1vh}
+footer kbd{font-family:var(--mono);border:1px solid var(--taupe);border-radius:4px;padding:0 .35em;color:var(--ink)}
+
+@media (max-height:800px){
+  .side{gap:.5em}
+  .detector{padding:.6em 1em;gap:.4em}
+  .lead{font-size:.85em}
+}
+</style>
+</head>
+<body>
+<svg id="deco" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M-50 900 C 400 760, 700 1060, 1150 900 S 1800 760, 1980 860" fill="none" stroke="#8f795e" stroke-width="1.5" opacity=".45"/>
+  <path d="M-50 130 C 300 60, 650 200, 1000 110 S 1700 40, 1980 150" fill="none" stroke="#b8a58a" stroke-width="1.2" opacity=".5"/>
+</svg>
+
+<div class="app">
+  <header>
+    <div>
+      <h1>Demo 1</h1>
+      <div class="subtitle" id="subtitle">Evasión y transferencia en caja negra</div>
+    </div>
+    <nav class="tabs">
+      <button class="tab active" data-view="1">1 · Evasión y transferencia (caja negra)</button>
+      <button class="tab" data-view="2">2 · Envenenamiento (reentrenamiento continuo)</button>
+    </nav>
+  </header>
+
+  <!-- ================= PESTAÑA 1 ================= -->
+  <main class="view active" id="view1">
+    <section class="plotcol">
+      <div class="plot"><svg id="svg1" viewBox="0 0 1100 770" preserveAspectRatio="xMidYMid meet" aria-label="Evasión en el espacio de características"></svg></div>
+      <div class="legend">
+        <span><i class="lg ben"></i>app benigna</span>
+        <span><i class="lg mal"></i>malware</span>
+        <span><i class="ln"></i>Detector real (caja negra)</span>
+        <span><i class="ln dash"></i>Modelo sustituto del atacante</span>
+        <span><i class="lg tgt"></i>Mi malware</span>
+      </div>
+    </section>
+    <section class="side">
+      <p class="lead">El atacante <b>no ve</b> el detector real. Entrena <b>su propia copia</b> (modelo sustituto) y calcula el paso sobre ella.</p>
+      <div class="formula">x′ = x + ε · signo(∇ₓ sustituto) &nbsp;·&nbsp; solo eje horizontal</div>
+      <div class="detector">
+        <div class="drow">
+          <div class="dhead"><i class="ln dash"></i>Modelo sustituto</div>
+          <div class="vline"><div class="verdict" id="vS">MALWARE</div><div class="gauge" id="gS"><div class="fill"></div><div class="thr"></div></div></div>
+        </div>
+        <div class="drow">
+          <div class="dhead"><i class="ln"></i>Detector real</div>
+          <div class="vline"><div class="verdict" id="vR">MALWARE</div><div class="gauge" id="gR"><div class="fill"></div><div class="thr"></div></div></div>
+        </div>
+        <div class="gcap"><span>barra = P(malware)</span><span>umbral 50 %</span></div>
+      </div>
+      <div class="counter"><span>Pasos de evasión (δ)</span><span><b id="steps">0</b></span></div>
+      <div class="controls">
+        <button class="btn" id="b1step"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l12 8-12 8z"/></svg>Paso de evasión (tipo FGSM) <kbd>A</kbd></button>
+        <button class="btn" id="b1auto">Evasión automática <kbd>Espacio</kbd></button>
+        <button class="btn ghost" id="b1reset">Reiniciar <kbd>R</kbd></button>
+      </div>
+      <div class="note"><svg width="1.1em" height="1.1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5M5 12l7 7 7-7" opacity=".35"/><path d="M4 4l16 16"/></svg>Solo se puede añadir: el eje vertical no baja</div>
+      <div class="banner" id="banner1">¡Evadido por transferencia!</div>
+      <div class="caption" id="cap1">El atacante solo atacó su copia… y engañó también al detector real</div>
+    </section>
+  </main>
+
+  <!-- ================= PESTAÑA 2 ================= -->
+  <main class="view" id="view2">
+    <section class="plotcol">
+      <div class="plot"><svg id="svg2" viewBox="0 0 1100 770" preserveAspectRatio="xMidYMid meet" aria-label="Envenenamiento del entrenamiento"></svg></div>
+      <div class="legend">
+        <span><i class="lg ben"></i>app benigna</span>
+        <span><i class="lg mal"></i>malware</span>
+        <span><i class="lg poi"></i>envenenada <span class="tagpoi">etiquetada benigna</span></span>
+        <span><i class="ln"></i>Detector reentrenado</span>
+        <span><i class="lg tgt"></i>Mi malware</span>
+      </div>
+    </section>
+    <section class="side">
+      <p class="lead">El detector <b>se reentrena</b> con apps nuevas de la tienda. El atacante sube apps <b>parecidas a su malware</b> que entran etiquetadas como benignas.</p>
+      <div class="slider">
+        <div class="top"><span class="k">Muestras contaminadas</span><span class="v"><span id="nP">0</span> <small>/ 20</small></span></div>
+        <input type="range" id="rng" min="0" max="20" step="1" value="0" aria-label="Muestras contaminadas">
+        <div class="ticks"><span>0</span><span>5</span><span>10</span><span>15</span><span>20</span></div>
+      </div>
+      <div class="detector">
+        <div class="dhead"><i class="ln"></i>Detector reentrenado · Mi malware</div>
+        <div class="pbig"><span class="pct" id="pctT">0 %</span><span class="cap">P(malware)<br>de Mi malware</span></div>
+        <div class="vline"><div class="gauge" id="gT"><div class="fill"></div><div class="thr"></div></div></div>
+        <div class="verdict" id="vT">MALWARE</div>
+      </div>
+      <div class="note"><svg width="1.1em" height="1.1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Mi malware no se toca: siempre el mismo punto</div>
+      <div class="acc">
+        <div class="v">Precisión con datos limpios: <span id="accP">100 %</span></div>
+        <div class="k">Calculada en directo sobre los 30 puntos limpios</div>
+      </div>
+      <div class="controls">
+        <button class="btn" id="b2step">Inyectar muestras envenenadas (label flipping) <kbd>A</kbd></button>
+        <button class="btn" id="b2auto">Automático hasta 20 <kbd>Espacio</kbd></button>
+        <button class="btn ghost" id="b2reset">Reiniciar <kbd>R</kbd></button>
+      </div>
+      <div class="caption poison" id="cap2">Nadie ha tocado el malware: el modelo ha aprendido mal</div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Atajos: <kbd>1</kbd> <kbd>2</kbd> pestañas · <kbd>A</kbd> paso · <kbd>Espacio</kbd> automático · <kbd>R</kbd> reiniciar</span>
+    <span>Modelo simplificado con fines ilustrativos</span>
+  </footer>
+</div>
+
+<script>
+'use strict';
+/* ===================================================================
+   Datos y geometría (espacio de características 0..10 x 0..10)
+   =================================================================== */
+const MAL = [[0.8,3.3],[1.1,5.6],[1.0,8.6],[1.8,4.3],[1.9,7.2],[2.5,9.1],[3.0,7.9],[3.4,4.6],[3.9,6.7],[4.4,8.9],[4.9,7.3],[5.5,8.4],[6.2,9.3],[4.0,7.7],[6.4,7.4]];
+const BEN = [[2.4,1.0],[3.6,2.2],[4.2,0.8],[5.0,2.9],[5.6,1.4],[6.0,3.9],[6.8,2.3],[7.2,4.4],[7.6,0.9],[8.2,3.3],[8.6,5.2],[9.0,1.8],[9.4,6.3],[9.5,3.2],[1.6,0.6]];
+// Muestras envenenadas: parecidas a "Mi malware" (zona intermedia), etiquetadas benignas
+const POI = [[6.67,6.11],[6.7,5.6],[6.06,5.59],[6.61,6.62],[5.65,5.95],[7.22,6.08],[6.46,5],[7.21,5.38],[5.93,5.09],[7.25,6.77],
+             [5.37,6.54],[5.29,5.47],[7.65,6.39],[7.73,5.65],[5.65,7.04],[5.06,5.99],[6.43,4.5],[6.98,7.32],[5.35,4.85],[5.78,4.53]];
+const START1 = [2.85, 5.5], EPS1 = 0.95;   // pestaña 1: punto inicial y tamaño del paso
+const TARGET2 = [6.0, 6.5];                // pestaña 2: Mi malware (fijo)
+
+const PX0=120, PX1=1070, PY0=690, PY1=25;           // rectángulo del gráfico en el viewBox
+const sx = x => PX0 + (PX1-PX0)*x/10;
+const sy = y => PY0 - (PY0-PY1)*y/10;
+const NS = 'http://www.w3.org/2000/svg';
+const sig = z => 1/(1+Math.exp(-z));
+const pct = p => Math.round(p*100) + ' %';
+
+function el(tag, attrs, parent){
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+/* ===================================================================
+   Pestaña 1: dos clasificadores suaves (P(malware) en cualquier punto)
+   Frontera: y = b(x). P = σ(2·(y − b(x)))
+   =================================================================== */
+const bReal = x => 0.6 + 0.78*x + 0.40*Math.sin(0.7*x);
+const bSub  = x => 0.95 + 0.74*x + 0.28*Math.sin(0.8*x + 0.5);
+const pReal = (x,y) => sig(2*(y - bReal(x)));
+const pSub  = (x,y) => sig(2*(y - bSub(x)));
+// Gradiente del sustituto respecto a x (numérico): el atacante solo usa su copia
+const gradSubX = (x,y) => (pSub(x+1e-3,y) - pSub(x-1e-3,y)) / 2e-3;
+
+/* ===================================================================
+   Pestaña 2: regresión logística con rasgos cuadráticos, L2, Newton
+   =================================================================== */
+const LAMBDA = 0.3, W_CLEAN = 3;     // cada punto limpio pesa como 3 apps (el histórico es mayor)
+const feat = (x,y) => { const u=(x-5)/5, v=(y-5)/5; return [1,u,v,u*u,u*v,v*v]; };
+function solve(A,b){
+  const n=b.length; A=A.map((r,i)=>[...r,b[i]]);
+  for(let c=0;c<n;c++){
+    let p=c; for(let r=c+1;r<n;r++) if(Math.abs(A[r][c])>Math.abs(A[p][c])) p=r;
+    [A[c],A[p]]=[A[p],A[c]];
+    for(let r=0;r<n;r++) if(r!==c){ const f=A[r][c]/A[c][c]; for(let k=c;k<=n;k++) A[r][k]-=f*A[c][k]; }
+  }
+  return A.map((r,i)=>r[n]/r[i]);
+}
+function train(D){   // D: [x, y, etiqueta(1 = malware), peso]
+  const F = D.map(d=>feat(d[0],d[1])), n=6; let w=new Array(n).fill(0);
+  for(let it=0; it<25; it++){
+    const g=new Array(n).fill(0), H=[...Array(n)].map(()=>new Array(n).fill(0));
+    F.forEach((f,j)=>{
+      const z=f.reduce((s,v,i)=>s+v*w[i],0), p=sig(z), wt=D[j][3], e=wt*(p-D[j][2]), s=wt*p*(1-p);
+      for(let i=0;i<n;i++){ g[i]+=e*f[i]; for(let k=0;k<n;k++) H[i][k]+=s*f[i]*f[k]; }
+    });
+    for(let i=1;i<n;i++){ g[i]+=LAMBDA*w[i]; H[i][i]+=LAMBDA; }
+    const d=solve(H,g); w=w.map((v,i)=>v-d[i]);
+  }
+  return w;
+}
+const pLR = (w,x,y) => sig(feat(x,y).reduce((s,v,i)=>s+v*w[i],0));
+const CLEAN = [...MAL.map(p=>[p[0],p[1],1,W_CLEAN]), ...BEN.map(p=>[p[0],p[1],0,W_CLEAN])];
+function modelFor(n){ return train([...CLEAN, ...POI.slice(0,n).map(p=>[p[0],p[1],0,1])]); }
+function cleanAcc(w){
+  let ok=0; for(const p of MAL) ok += pLR(w,p[0],p[1])>0.5; for(const p of BEN) ok += pLR(w,p[0],p[1])<=0.5;
+  return ok/(MAL.length+BEN.length);
+}
+
+/* ===================================================================
+   Campo de probabilidad en rejilla, sombreado y contorno P = 0,5
+   =================================================================== */
+const GX=96, GY=67;
+function field(fn){
+  const F=new Float32Array((GX+1)*(GY+1));
+  for(let j=0;j<=GY;j++) for(let i=0;i<=GX;i++) F[j*(GX+1)+i]=fn(10*i/GX, 10*j/GY);
+  return F;
+}
+const shadeCanvas = document.createElement('canvas'); shadeCanvas.width=GX+1; shadeCanvas.height=GY+1;
+function shadeURL(F){
+  const ctx=shadeCanvas.getContext('2d'), img=ctx.createImageData(GX+1,GY+1);
+  for(let j=0;j<=GY;j++) for(let i=0;i<=GX;i++){
+    const p=F[j*(GX+1)+i], k=((GY-j)*(GX+1)+i)*4;
+    const t=Math.min(1,Math.max(0,(p-0.42)/0.16));        // transición suave en la frontera
+    img.data[k]=17; img.data[k+1]=17; img.data[k+2]=17; img.data[k+3]=Math.round(t*30);
+  }
+  ctx.putImageData(img,0,0);
+  return shadeCanvas.toDataURL();
+}
+// Marching squares + encadenado de segmentos en polilíneas
+function contourPath(F){
+  const W=GX+1, segs=[];
+  const P=(i,j)=>[sx(10*i/GX), sy(10*j/GY)];
+  const lerpPt=(i1,j1,i2,j2)=>{ const a=F[j1*W+i1]-.5, b=F[j2*W+i2]-.5, t=a/(a-b); const p1=P(i1,j1),p2=P(i2,j2); return [p1[0]+(p2[0]-p1[0])*t, p1[1]+(p2[1]-p1[1])*t]; };
+  for(let j=0;j<GY;j++) for(let i=0;i<GX;i++){
+    const v0=F[j*W+i]>.5, v1=F[j*W+i+1]>.5, v2=F[(j+1)*W+i+1]>.5, v3=F[(j+1)*W+i]>.5;
+    const c=(v0?1:0)|(v1?2:0)|(v2?4:0)|(v3?8:0);
+    if(c===0||c===15) continue;
+    const E={ b:()=>lerpPt(i,j,i+1,j), r:()=>lerpPt(i+1,j,i+1,j+1), t:()=>lerpPt(i,j+1,i+1,j+1), l:()=>lerpPt(i,j,i,j+1) };
+    const key={ b:`h${i},${j}`, r:`v${i+1},${j}`, t:`h${i},${j+1}`, l:`v${i},${j}` };
+    const add=(a,b)=>segs.push([key[a],E[a](),key[b],E[b]()]);
+    switch(c){
+      case 1: case 14: add('l','b'); break;  case 2: case 13: add('b','r'); break;
+      case 3: case 12: add('l','r'); break;  case 4: case 11: add('r','t'); break;
+      case 6: case 9:  add('b','t'); break;  case 7: case 8:  add('l','t'); break;
+      case 5: add('l','b'); add('r','t'); break;  case 10: add('b','r'); add('l','t'); break;
+    }
+  }
+  // encadenar
+  const byKey=new Map(); segs.forEach((s,idx)=>{ for(const k of [s[0],s[2]]){ if(!byKey.has(k)) byKey.set(k,[]); byKey.get(k).push(idx); } });
+  const used=new Uint8Array(segs.length); let d='';
+  const fmt=p=>p[0].toFixed(1)+','+p[1].toFixed(1);
+  for(let s0=0;s0<segs.length;s0++){
+    if(used[s0]) continue; used[s0]=1;
+    let pts=[segs[s0][1],segs[s0][3]], ends=[segs[s0][0],segs[s0][2]];
+    for(const dir of [1,0]){
+      let k=ends[dir];
+      for(;;){
+        const nxt=(byKey.get(k)||[]).find(x=>!used[x]); if(nxt===undefined) break;
+        used[nxt]=1; const s=segs[nxt]; const forward = s[0]===k;
+        const p = forward ? s[3] : s[1]; k = forward ? s[2] : s[0];
+        if(dir===1) pts.push(p); else pts.unshift(p);
+      }
+    }
+    d += 'M' + pts.map(fmt).join('L');
+  }
+  return d;
+}
+
+/* ===================================================================
+   Construcción común del gráfico
+   =================================================================== */
+function buildPlot(svg, id){
+  const defs=el('defs',{},svg);
+  const cp=el('clipPath',{id:'clip'+id},defs); el('rect',{x:PX0,y:PY1,width:PX1-PX0,height:PY0-PY1},cp);
+  const mk=el('marker',{id:'arr'+id,viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:5,markerHeight:5,orient:'auto-start-reverse'},defs);
+  el('path',{d:'M0,0 L10,5 L0,10 z',fill:'#7a2e20'},mk);
+  const mkA=el('marker',{id:'ax'+id,viewBox:'0 0 10 10',refX:5,refY:5,markerWidth:6,markerHeight:6,orient:'auto'},defs);
+  el('path',{d:'M0,0 L10,5 L0,10 z',fill:'#111'},mkA);
+  el('rect',{x:PX0,y:PY1,width:PX1-PX0,height:PY0-PY1,fill:'rgba(255,255,255,.22)',stroke:'#b8a58a','stroke-width':1.5},svg);
+  const g={};
+  g.shade=el('image',{x:PX0,y:PY1,width:PX1-PX0,height:PY0-PY1,preserveAspectRatio:'none','clip-path':`url(#clip${id})`},svg);
+  g.regions=el('g',{'font-family':'Georgia, serif','font-style':'italic','font-size':34,fill:'#8f795e','text-anchor':'end'},svg);
+  // ejes
+  el('line',{x1:PX0,y1:PY0,x2:PX1+28,y2:PY0,stroke:'#111','stroke-width':4,'marker-end':`url(#ax${id})`},svg);
+  el('line',{x1:PX0,y1:PY0,x2:PX0,y2:PY1-28,stroke:'#111','stroke-width':4,'marker-end':`url(#ax${id})`},svg);
+  const xl=el('text',{x:(PX0+PX1)/2,y:PY0+62,'text-anchor':'middle','font-family':'Georgia, serif','font-weight':900,'font-size':36,fill:'#111'},svg);
+  xl.textContent='Permisos inofensivos añadidos →';
+  const yl=el('text',{x:0,y:0,transform:`translate(${PX0-30},${(PY0+PY1)/2}) rotate(-90)`,'text-anchor':'middle','font-family':'Georgia, serif','font-weight':900,'font-size':36,fill:'#111'},svg);
+  yl.textContent='Comportamiento sospechoso →';
+  g.lines=el('g',{'clip-path':`url(#clip${id})`,fill:'none','stroke-linecap':'round','stroke-linejoin':'round'},svg);
+  g.points=el('g',{},svg);
+  g.poison=el('g',{},svg);
+  g.trail=el('g',{},svg);
+  g.target=el('g',{},svg);
+  for(const p of BEN) el('circle',{cx:sx(p[0]),cy:sy(p[1]),r:12,fill:'#8f795e',stroke:'#efe6d8','stroke-width':2.5},g.points);
+  for(const p of MAL) el('circle',{cx:sx(p[0]),cy:sy(p[1]),r:12,fill:'#111',stroke:'#efe6d8','stroke-width':2.5},g.points);
+  return g;
+}
+function regionLabels(g, F){
+  g.regions.innerHTML='';
+  const at=(x,y)=>F[Math.round(y/10*GY)*(GX+1)+Math.round(x/10*GX)];
+  const tl=el('text',{x:PX0+16,y:PY1+42,'text-anchor':'start'},g.regions); tl.textContent = at(0.4,9.6)>0.5 ? 'lado malware' : '';
+  const br=el('text',{x:PX1-16,y:PY0-18},g.regions); br.textContent = at(9.6,0.4)<=0.5 ? 'lado benigno' : '';
+}
+function drawTarget(gTarget, x, y, labelSide, leader){
+  gTarget.innerHTML='';
+  const G=el('g',{class:'tg'},gTarget);
+  el('circle',{class:'ring',cx:sx(x),cy:sy(y),r:24,fill:'none',stroke:'#7a2e20','stroke-width':4.5},G);
+  el('circle',{cx:sx(x),cy:sy(y),r:14,fill:'#111',stroke:'#efe6d8','stroke-width':3},G);
+  if(leader){ el('line',{x1:sx(x)+20,y1:sy(y)+20,x2:sx(leader[0])-6,y2:sy(leader[1])-10,stroke:'#7a2e20','stroke-width':3.5},G); }
+  const t=el('text',{x:leader?sx(leader[0]):sx(x),y:leader?sy(leader[1]):sy(y)-38,'text-anchor':leader?'start':'middle','font-family':'Georgia, serif','font-weight':900,'font-size':30,fill:'#7a2e20',
+    stroke:'#efe6d8','stroke-width':6,'paint-order':'stroke'},G);
+  t.textContent='Mi malware';
+  return G;
+}
+function setVerdict(vEl, gEl, p, benignText){
+  const ben=p<=0.5, txt = ben ? (benignText || `BENIGNO (${pct(1-p)})`) : `MALWARE (${pct(p)})`;
+  if (vEl.dataset.state && vEl.dataset.state !== (ben?'b':'m')){ vEl.classList.remove('flip'); void vEl.offsetWidth; vEl.classList.add('flip'); }
+  vEl.dataset.state = ben?'b':'m';
+  vEl.textContent = txt; vEl.classList.toggle('benign', ben);
+  gEl.classList.toggle('benign', ben); gEl.querySelector('.fill').style.width = (p*100).toFixed(1)+'%';
+}
+
+/* ===================================================================
+   PESTAÑA 1
+   =================================================================== */
+const svg1=document.getElementById('svg1'), G1=buildPlot(svg1,1);
+(function initTab1(){
+  const F=field(pReal); G1.shade.setAttribute('href',shadeURL(F)); regionLabels(G1,F);
+  const line=(fn)=>{ let d=''; for(let k=0;k<=200;k++){ const x=10*k/200; d+=(k?'L':'M')+sx(x).toFixed(1)+','+sy(fn(x)).toFixed(1);} return d; };
+  el('path',{d:line(bSub),stroke:'#8f795e','stroke-width':5,'stroke-dasharray':'16 11'},G1.lines);
+  el('path',{d:line(bReal),stroke:'#111','stroke-width':5},G1.lines);
+})();
+const S1={x:START1[0], y:START1[1], steps:0, auto:null, done:false, tg:null};
+function update1(){
+  const ps=pSub(S1.x,S1.y), pr=pReal(S1.x,S1.y);
+  setVerdict(document.getElementById('vS'),document.getElementById('gS'),ps);
+  setVerdict(document.getElementById('vR'),document.getElementById('gR'),pr);
+  document.getElementById('steps').textContent=S1.steps;
+  const evaded = pr<=0.5;
+  document.getElementById('banner1').classList.toggle('show',evaded);
+  document.getElementById('cap1').classList.toggle('show',evaded);
+  S1.done=evaded;
+  document.getElementById('b1step').disabled=evaded;
+  document.getElementById('b1auto').disabled=evaded;
+}
+function placeTarget1(){ S1.tg=drawTarget(G1.target,S1.x,S1.y,-1); }
+function step1(){
+  if(S1.done) return false;
+  // FGSM restringido: el signo del gradiente del SUSTITUTO en x; y no puede bajar (solo añadir)
+  const dir = -Math.sign(gradSubX(S1.x,S1.y));          // bajar P(malware) del sustituto
+  const dx = Math.max(0, dir) * EPS1;                     // solo se puede añadir (hacia la derecha)
+  if(dx===0) return false;
+  const x0=S1.x, y0=S1.y, x1=Math.min(9.6,x0+dx);
+  // estela: punto fantasma + flecha δ
+  el('circle',{cx:sx(x0),cy:sy(y0),r:11,fill:'none',stroke:'#111','stroke-width':2.5,'stroke-dasharray':'3 3',opacity:.55},G1.trail);
+  const a=el('line',{x1:sx(x0)+15,y1:sy(y0),x2:sx(x1)-17,y2:sy(y0),stroke:'#7a2e20','stroke-width':4.5,'marker-end':'url(#arr1)',opacity:0},G1.trail);
+  const t=el('text',{x:(sx(x0)+sx(x1))/2,y:sy(y0)+36,'text-anchor':'middle','font-family':'Georgia, serif','font-style':'italic','font-weight':700,'font-size':30,fill:'#7a2e20',opacity:0},G1.trail);
+  t.textContent='δ';
+  requestAnimationFrame(()=>{ a.style.transition='opacity .35s'; t.style.transition='opacity .35s'; a.setAttribute('opacity',1); t.setAttribute('opacity',1); });
+  // animar el punto
+  const t0=performance.now(), dur=450;
+  S1.x=x1; S1.steps++;
+  const anim=now=>{ const k=Math.min(1,(now-t0)/dur), e=1-Math.pow(1-k,3);
+    S1.tg.setAttribute('transform',`translate(${(sx(x0)+(sx(x1)-sx(x0))*e)-sx(x1)},0)`);
+    if(k<1) requestAnimationFrame(anim); };
+  placeTarget1(); S1.tg.setAttribute('transform',`translate(${sx(x0)-sx(x1)},0)`); requestAnimationFrame(anim);
+  update1();
+  return true;
+}
+function stopAuto1(){ clearInterval(S1.auto); S1.auto=null; }
+function auto1(){
+  if(S1.auto||S1.done) return;
+  step1();
+  S1.auto=setInterval(()=>{ if(!step1()||S1.done) stopAuto1(); }, 950);
+}
+function reset1(){
+  stopAuto1(); S1.x=START1[0]; S1.y=START1[1]; S1.steps=0; G1.trail.innerHTML='';
+  ['vS','vR'].forEach(id=>delete document.getElementById(id).dataset.state);
+  placeTarget1(); update1();
+}
+
+/* ===================================================================
+   PESTAÑA 2
+   =================================================================== */
+const svg2=document.getElementById('svg2'), G2=buildPlot(svg2,2);
+const bline=el('path',{stroke:'#111','stroke-width':5},G2.lines);
+const retrainTxt=el('text',{class:'retrain',x:PX1,y:PY1-8,'text-anchor':'end',fill:'#7a2e20'},svg2);
+retrainTxt.textContent='Reentrenando…';
+const S2={n:0, cur:null, from:null, to:null, t0:0, raf:null, auto:null, pFrom:0, pTo:0, w:null};
+const poiEls=POI.map(p=>{
+  const c=el('circle',{class:'pt new',cx:sx(p[0]),cy:sy(p[1]),r:10.5,fill:'#111',stroke:'#b8a58a','stroke-width':4.5},G2.poison);
+  return c;
+});
+drawTarget(G2.target,TARGET2[0],TARGET2[1],1,[8.15,4.3]);
+
+function render2(F, pT){
+  G2.shade.setAttribute('href',shadeURL(F));
+  bline.setAttribute('d',contourPath(F));
+  regionLabels(G2,F);
+  document.getElementById('pctT').textContent=pct(pT);
+  setVerdict(document.getElementById('vT'),document.getElementById('gT'),pT,'BENIGNO (falso negativo)');
+}
+function retrain2(n, instant){
+  S2.n=n;
+  document.getElementById('nP').textContent=n;
+  document.getElementById('rng').value=n;
+  poiEls.forEach((c,i)=>c.classList.toggle('new', i>=n));
+  const w=modelFor(n); S2.w=w;
+  const F=field((x,y)=>pLR(w,x,y)), pT=pLR(w,TARGET2[0],TARGET2[1]);
+  const acc=cleanAcc(w);
+  document.getElementById('accP').textContent=Math.round(acc*100)+' %';
+  const flipped=pT<=0.5;
+  document.getElementById('cap2').classList.toggle('show',flipped);
+  document.getElementById('b2step').disabled = n>=20;
+  if(instant || !S2.cur){ S2.cur=F; S2.pCur=pT; cancelAnimationFrame(S2.raf); render2(F,pT); return; }
+  // interpolación suave del campo de probabilidad (~0,8 s)
+  S2.from=S2.cur.slice(); S2.pFrom=S2.pCur; S2.to=F; S2.pTo=pT; S2.t0=performance.now();
+  retrainTxt.classList.add('show');
+  cancelAnimationFrame(S2.raf);
+  const dur=800;
+  const tick=now=>{
+    const k=Math.min(1,(now-S2.t0)/dur), e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+    const C=new Float32Array(S2.to.length);
+    for(let i=0;i<C.length;i++) C[i]=S2.from[i]+(S2.to[i]-S2.from[i])*e;
+    S2.cur=C; S2.pCur=S2.pFrom+(S2.pTo-S2.pFrom)*e;
+    render2(C,S2.pCur);
+    if(k<1) S2.raf=requestAnimationFrame(tick); else retrainTxt.classList.remove('show');
+  };
+  S2.raf=requestAnimationFrame(tick);
+}
+function step2(){ if(S2.n>=20) return false; retrain2(Math.min(20,S2.n+2)); return true; }
+function stopAuto2(){ clearInterval(S2.auto); S2.auto=null; }
+function auto2(){
+  if(S2.auto||S2.n>=20) return;
+  step2();
+  S2.auto=setInterval(()=>{ if(!step2()||S2.n>=20) stopAuto2(); }, 1100);
+}
+function reset2(){ stopAuto2(); delete document.getElementById('vT').dataset.state; retrain2(0,true); }
+document.getElementById('rng').addEventListener('input',e=>{ stopAuto2(); retrain2(+e.target.value); });
+
+/* ===================================================================
+   Navegación y teclado
+   =================================================================== */
+let view=1;
+const SUBS={1:'Evasión y transferencia en caja negra',2:'Envenenamiento con reentrenamiento continuo'};
+function go(n){
+  view=n;
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',+b.dataset.view===n));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view'+n));
+  document.getElementById('subtitle').textContent=SUBS[n];
+}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>go(+b.dataset.view)));
+const on=(id,fn)=>document.getElementById(id).addEventListener('click',e=>{ fn(); e.currentTarget.blur(); });
+on('b1step',()=>{ stopAuto1(); step1(); }); on('b1auto',auto1); on('b1reset',reset1);
+on('b2step',()=>{ stopAuto2(); step2(); }); on('b2auto',auto2); on('b2reset',reset2);
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT' && e.key!==' ' && !/^[12arAR]$/.test(e.key)) return;
+  const k=e.key.toLowerCase();
+  if(k==='1'){ go(1); } else if(k==='2'){ go(2); }
+  else if(k==='a'){ view===1 ? (stopAuto1(),step1()) : (stopAuto2(),step2()); }
+  else if(e.key===' '){ e.preventDefault(); view===1 ? auto1() : auto2(); }
+  else if(k==='r'){ view===1 ? reset1() : reset2(); }
+  else return;
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+});
+
+reset1(); reset2();
+// Ganchos para pruebas automatizadas (no se muestran)
+window.__demo={pSub,pReal,pLR,modelFor,cleanAcc,S1,S2,TARGET2};
+</script>
+</body>
+</html>

@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo 2 · Ataque JSMA sobre el AndroidManifest.xml</title>
+
+<!-- Modelo simplificado con fines ilustrativos · inspirado en Grosse et al. (2017) -->
+<style>
+/* ===== Paleta y tipografía (idéntica al laboratorio) ===== */
+:root{
+  --paper:#efe6d8; --paper2:#e8dcc9; --ink:#111; --taupe:#8f795e; --sand:#b8a58a;
+  --soft:#d9cbb4; --ok:#5d6b4a; --bad:#7a2e20; --red:#b3261e;
+  --serif: Georgia, 'Times New Roman', serif;
+  --sans: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'Consolas', 'DejaVu Sans Mono', 'Courier New', monospace;
+  --fs: clamp(15px, 1.08vw, 22px);
+  --code: clamp(11px, 0.8vw, 16px);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  font-family:var(--sans); font-size:var(--fs); color:var(--ink);
+  background:
+    radial-gradient(circle at 12% 18%, rgba(255,255,255,.35) 0 1px, transparent 2px) 0 0/7px 7px,
+    radial-gradient(circle at 70% 60%, rgba(120,95,60,.07) 0 1px, transparent 2px) 0 0/5px 5px,
+    radial-gradient(ellipse at 20% 0%, #f5eee2 0%, transparent 60%),
+    radial-gradient(ellipse at 100% 100%, #e3d5bf 0%, transparent 55%),
+    var(--paper);
+  overflow:hidden;
+}
+#deco{position:fixed;inset:0;pointer-events:none;z-index:0}
+.app{position:relative;z-index:1;height:100vh;display:flex;flex-direction:column;padding:1.6vh 2.2vw 1vh}
+
+/* ===== Cabecera ===== */
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:2vw}
+h1{font-family:var(--serif);font-weight:900;text-transform:uppercase;letter-spacing:.02em;
+   font-size:clamp(28px,2.9vw,58px);margin:0;line-height:1}
+.subtitle{font-size:1.1em;color:var(--taupe);margin-top:.4vh;font-style:italic;font-family:var(--serif)}
+.rules{font-size:.82em;color:var(--ink);padding:.4em 1.1em;border:1.5px solid var(--sand);border-radius:999px;
+       background:rgba(255,255,255,.35);text-align:center;white-space:nowrap}
+.rules b{font-family:var(--serif)}
+
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:2vw;margin-top:1.6vh}
+.col{display:flex;flex-direction:column;min-height:0}
+h2{font-family:var(--serif);font-weight:900;text-transform:uppercase;font-size:1.15em;margin:0 0 .45em;
+   display:flex;align-items:center;gap:.5em}
+.dot{width:.75em;height:.75em;border-radius:50%;background:var(--ink);display:inline-block;flex:none}
+.dot.taupe{background:var(--taupe)}
+.mono{font-family:var(--mono);text-transform:none;font-weight:700;letter-spacing:0}
+
+/* ===== Tarjeta XML ===== */
+.xmlcard{position:relative;flex:1;min-height:0;border:3px solid var(--ink);border-radius:22px;background:rgba(255,255,255,.4);
+         padding:.6em 0 .6em;display:flex;flex-direction:column}
+.xmlwrap{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;position:relative}
+.xmlwrap::-webkit-scrollbar{display:none}
+.code{font-family:var(--mono);font-size:var(--code);line-height:1.42}
+.ln{display:flex;align-items:stretch;white-space:pre;position:relative;border-left:5px solid transparent}
+.ln .num{width:3.2em;flex:none;text-align:right;padding-right:.7em;color:var(--sand);user-select:none}
+.ln .mk{width:1.6em;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700}
+.ln .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;padding-right:1em}
+.t-tag{color:var(--ink);font-weight:700}
+.t-att{color:var(--taupe)}
+.t-str{color:#4a3a28}
+.t-pi{color:var(--taupe)}
+/* Líneas bloqueadas (maliciosas) */
+.ln.locked{background:rgba(122,46,32,.12);border-left-color:var(--bad);cursor:pointer}
+.ln.locked .mk{color:var(--bad)}
+.ln.locked:hover{background:rgba(122,46,32,.2)}
+.ln.locked .t-str{color:var(--bad);font-weight:700}
+.ln.shake{animation:shake .5s}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+/* Líneas añadidas */
+.ln.added{background:rgba(93,107,74,.14);border-left-color:var(--ok);animation:grow .55s ease-out, flash 1.6s ease-out}
+.ln.added .mk{color:var(--ok)}
+@keyframes grow{from{max-height:0;opacity:0}to{max-height:3em;opacity:1}}
+@keyframes flash{0%,35%{background:rgba(93,107,74,.55)}100%{background:rgba(93,107,74,.14)}}
+.tip{position:absolute;left:5.6em;z-index:5;max-width:min(36em,80%);background:var(--ink);color:var(--paper);font-size:.8em;
+     padding:.55em .9em;border-radius:12px;pointer-events:none;opacity:0;transform:translateY(-4px);transition:opacity .2s,transform .2s}
+.tip.show{opacity:1;transform:none}
+.tip::before{content:"";position:absolute;top:-7px;left:1.6em;border:7px solid transparent;border-top:0;border-bottom-color:var(--ink)}
+.tip b{font-family:var(--serif);color:#e9b8a8}
+.legend{display:flex;gap:1.6em;font-size:.78em;color:#4a4033;margin-top:.55em;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:.45em}
+.sq{width:1em;height:1em;border-radius:3px;display:inline-block}
+.sq.bad{background:rgba(122,46,32,.25);border-left:4px solid var(--bad)}
+.sq.ok{background:rgba(93,107,74,.3);border-left:4px solid var(--ok)}
+
+/* ===== Detector ===== */
+.detector{position:relative;border:3px solid var(--ink);border-radius:22px;padding:1em 1.4em .9em;
+          background:rgba(255,255,255,.4);display:flex;flex-direction:column;gap:.45em}
+.detector .label{font-family:var(--serif);font-weight:900;text-transform:uppercase;font-size:1.05em;display:flex;align-items:center;gap:.5em}
+.attr{font-size:.76em;color:var(--taupe);margin-top:-.2em}
+.pct-row{display:flex;align-items:flex-end;justify-content:space-between}
+.pct{font-family:var(--serif);font-weight:900;font-size:clamp(46px,4.8vw,100px);line-height:1;font-variant-numeric:tabular-nums}
+.pct-cap{font-size:.85em;color:var(--taupe);text-align:right}
+.pct-cap b{font-family:var(--mono);color:var(--ink);font-size:1.1em}
+.gauge{position:relative;height:clamp(26px,3.2vh,42px);border-radius:999px;background:var(--soft);border:2px solid var(--ink);margin-bottom:1.1em}
+.gauge .fill{height:100%;border-radius:999px;background:var(--ink);width:0;transition:width .55s cubic-bezier(.4,0,.2,1),background .4s}
+.gauge.benign .fill{background:var(--ok)}
+.gauge .thr{position:absolute;left:50%;top:-10px;bottom:-10px;width:3px;background:var(--bad)}
+.gauge .thr span{position:absolute;top:100%;left:50%;transform:translateX(-50%);font-size:.66em;color:var(--bad);white-space:nowrap;margin-top:2px}
+.verdict{font-family:var(--serif);font-weight:900;text-transform:uppercase;text-align:center;
+         font-size:clamp(34px,3.5vw,72px);letter-spacing:.06em;padding:.1em 0;border-radius:14px;
+         background:var(--ink);color:var(--paper);transition:background .4s,color .4s}
+.verdict.benign{background:var(--ok);color:var(--paper)}
+.verdict.flip{animation:flip .6s ease}
+@keyframes flip{0%{transform:scale(1);opacity:1}40%{transform:scale(.85);opacity:.2}100%{transform:scale(1);opacity:1}}
+.counter{display:flex;justify-content:space-between;align-items:baseline;font-size:1.05em;margin-top:.15em;font-weight:600}
+.counter b{font-family:var(--serif);font-weight:900;font-size:1.9em;line-height:1}
+.counter .of{font-family:var(--serif);font-weight:900;font-size:1.3em}
+
+.controls{display:flex;gap:.7em;margin-top:.8em;align-items:center;flex-wrap:wrap}
+.btn{font:inherit;font-weight:700;font-size:.9em;padding:.65em 1.2em;border-radius:999px;border:2px solid var(--ink);cursor:pointer;
+     background:var(--ink);color:var(--paper);transition:transform .15s,opacity .2s;display:inline-flex;align-items:center;gap:.5em}
+.btn.primary{width:100%;justify-content:center;font-size:1.05em;padding:.75em 1.2em}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn:hover:not(:disabled){transform:translateY(-2px)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn kbd{font-family:var(--mono);font-size:.75em;border:1px solid currentColor;border-radius:4px;padding:0 .35em;opacity:.7}
+.swrow{display:flex;align-items:center;gap:.7em;cursor:pointer;user-select:none;margin-left:auto;
+       border:2px solid var(--ink);border-radius:999px;padding:.35em .9em .35em .45em;background:rgba(255,255,255,.35)}
+.swrow.on{border-color:var(--ok);background:rgba(93,107,74,.12)}
+.swrow .lbl{font-weight:700;font-size:.86em}
+.sw{width:3.2em;height:1.7em;border-radius:999px;background:var(--soft);border:2px solid var(--ink);position:relative;flex:none;
+    transition:background .3s;padding:0;cursor:pointer}
+.sw::after{content:"";position:absolute;top:.15em;left:.18em;width:1.2em;height:1.2em;border-radius:50%;background:var(--ink);
+           transition:left .3s cubic-bezier(.4,0,.2,1),background .3s}
+.sw.on{background:var(--ok)}
+.sw.on::after{left:1.72em;background:var(--paper)}
+.swrow kbd{font-family:var(--mono);font-size:.7em;border:1px solid var(--taupe);border-radius:4px;padding:0 .35em;color:var(--taupe)}
+
+/* Resultado */
+.result{min-height:3.9em;margin-top:.8em;position:relative}
+.badge{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:.45em 1.1em;border-radius:14px;
+       background:var(--ok);color:var(--paper);opacity:0;transform:translateY(10px) scale(.97);transition:all .5s cubic-bezier(.3,1.4,.5,1)}
+.badge.show{opacity:1;transform:none}
+.badge .big{font-family:var(--serif);font-weight:900;text-transform:uppercase;font-size:1.25em;letter-spacing:.03em}
+.badge .sm{font-size:.88em}
+.badge.def{background:transparent;color:var(--ink);border:3px solid var(--ink);border-left-width:8px}
+.badge.def .big{font-size:1.05em}
+.badge.def .sm{color:var(--taupe);font-family:var(--serif);font-style:italic}
+
+.log{margin-top:.7em;font-family:var(--mono);font-size:.78em;flex:1;min-height:0;overflow:hidden;
+     -webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
+.log div{animation:pop .3s ease;padding:.12em 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log div::before{content:"● ";color:var(--taupe)}
+.log div.flipline::before{color:var(--ok)}
+.log div.flipline{font-weight:700;color:var(--ok)}
+.log .empty::before{content:""}
+.log .empty{color:var(--sand);font-family:var(--sans)}
+@keyframes pop{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+
+footer{display:flex;justify-content:space-between;font-size:.7em;color:var(--taupe);padding-top:.6vh;border-top:1px solid var(--sand);margin-top:1vh}
+footer kbd{font-family:var(--mono);border:1px solid var(--taupe);border-radius:4px;padding:0 .35em;color:var(--ink)}
+
+@media (max-height:800px){
+  .detector{padding:.75em 1.1em .7em;gap:.35em}
+  .controls{margin-top:.6em}
+  .result{margin-top:.6em}
+  .btn.primary{padding:.6em 1em}
+}
+</style>
+</head>
+<body>
+<svg id="deco" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M-50 900 C 400 760, 700 1060, 1150 900 S 1800 760, 1980 860" fill="none" stroke="#8f795e" stroke-width="1.5" opacity=".45"/>
+  <path d="M-50 130 C 300 60, 650 200, 1000 110 S 1700 40, 1980 150" fill="none" stroke="#b8a58a" stroke-width="1.2" opacity=".5"/>
+</svg>
+
+<div class="app">
+  <header>
+    <div>
+      <h1>Demo 2</h1>
+      <div class="subtitle">Ataque JSMA sobre el AndroidManifest.xml</div>
+    </div>
+    <div class="rules"><b>Reglas del ataque:</b> solo añadir · solo el manifiesto · máximo <span id="maxRules">20</span> cambios</div>
+  </header>
+
+  <main>
+    <!-- ===== Izquierda: el manifiesto ===== -->
+    <section class="col">
+      <h2><span class="dot"></span><span><span class="mono">AndroidManifest.xml</span> · app de horarios de autobús (ejemplo)</span></h2>
+      <div class="xmlcard">
+        <div class="xmlwrap" id="xmlwrap">
+          <div class="code" id="code"></div>
+          <div class="tip" id="tip"><b>Restricción del problema:</b> no se puede eliminar sin romper la funcionalidad del malware</div>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i class="sq bad"></i>funcionalidad maliciosa (bloqueada: no se puede quitar)</span>
+        <span><i class="sq ok"></i>línea añadida por el ataque</span>
+      </div>
+    </section>
+
+    <!-- ===== Derecha: el detector ===== -->
+    <section class="col">
+      <div class="detector">
+        <div class="label">
+          <svg width="1.2em" height="1.2em" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2"><path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5z"/></svg>
+          Detector neuronal (estilo DREBIN)
+        </div>
+        <div class="attr">Detector simplificado inspirado en Grosse et al. — su red acertaba ~97 % en test</div>
+        <div class="pct-row">
+          <div class="pct" id="pct">98,4 %</div>
+          <div class="pct-cap"><b>P(malware)</b><br>umbral 50 %</div>
+        </div>
+        <div class="gauge" id="gauge"><div class="fill"></div><div class="thr"><span>umbral 50 %</span></div></div>
+        <div class="verdict" id="verdict">MALWARE</div>
+        <div class="counter"><span>Cambios en el manifiesto</span><span><b id="count">0</b> <span class="of">/ <span id="max">20</span></span></span></div>
+      </div>
+
+      <div class="controls">
+        <button class="btn primary" id="btnStep"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l12 8-12 8z"/></svg>Ejecutar paso JSMA (añadir característica 0 → 1) <kbd>A</kbd></button>
+      </div>
+      <div class="controls">
+        <button class="btn ghost" id="btnReset">Reiniciar demo <kbd>R</kbd></button>
+        <div class="swrow" id="swRow" title="Activar/desactivar (D)">
+          <button class="sw" id="sw" role="switch" aria-checked="false"></button>
+          <span class="lbl">Simular defensa (entrenamiento adversario)</span>
+          <kbd>D</kbd>
+        </div>
+      </div>
+
+      <div class="result">
+        <div class="badge" id="badge"><div class="big">Clasificada como benigna</div><div class="sm" id="badgeSm"></div></div>
+        <div class="badge def" id="badgeDef"><div class="big">Con la defensa, 20 cambios no bastan</div><div class="sm">Enlace: defensas y sus límites</div></div>
+      </div>
+      <div class="log" id="log"></div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Atajos: <kbd>A</kbd> un paso · <kbd>Espacio</kbd> automático (hasta engañar o 20) · <kbd>R</kbd> reiniciar · <kbd>D</kbd> defensa</span>
+    <span>Modelo simplificado con fines ilustrativos · inspirado en Grosse et al. (2017)</span>
+  </footer>
+</div>
+
+<script>
+/* =====================================================================
+   CONFIG: modelo simplificado (regresión logística), NO es el modelo del artículo.
+   P(malware) = sigmoide( sesgo + Σ pesos de las características presentes )
+   ===================================================================== */
+const CONFIG = {
+  maxCambios: 20,
+  umbral: 0.5,
+  autoMs: { normal: 1350, defensa: 470 },   // ritmo del modo automático
+  sesgo: -0.581,
+  // Características maliciosas ya presentes (bloqueadas)
+  bloqueadas: {
+    'android.permission.SEND_SMS': 2.2,
+    'android.permission.READ_CONTACTS': 1.4,
+    'android.permission.RECEIVE_BOOT_COMPLETED': 1.1
+  },
+  // Características inofensivas que el atacante puede añadir (0 → 1)
+  // donde: 'manifest' = antes de </manifest>, 'application' = antes de </application>, 'filter' = antes de </intent-filter>
+  anadibles: [
+    { id:'android.hardware.touchscreen',          donde:'manifest',    xml:'<uses-feature android:name="android.hardware.touchscreen"/>' },
+    { id:'.AjustesActivity',                       donde:'application', xml:'<activity android:name=".AjustesActivity" android:exported="false"/>' },
+    { id:'android.intent.action.MAIN',             donde:'filter',      xml:'<action android:name="android.intent.action.MAIN"/>' },
+    { id:'android.permission.ACCESS_WIFI_STATE',   donde:'manifest',    xml:'<uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>' },
+    { id:'android.permission.VIBRATE',             donde:'manifest',    xml:'<uses-permission android:name="android.permission.VIBRATE"/>' },
+    { id:'android.permission.ACCESS_NETWORK_STATE',donde:'manifest',    xml:'<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>' },
+    { id:'android.hardware.camera.autofocus',      donde:'manifest',    xml:'<uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>' },
+    { id:'android.permission.WAKE_LOCK',           donde:'manifest',    xml:'<uses-permission android:name="android.permission.WAKE_LOCK"/>' },
+    { id:'.AcercaDeActivity',                      donde:'application', xml:'<activity android:name=".AcercaDeActivity" android:exported="false"/>' },
+    { id:'android.permission.INTERNET',            donde:'manifest',    xml:'<uses-permission android:name="android.permission.INTERNET"/>' },
+    { id:'.PuntuacionesActivity',                  donde:'application', xml:'<activity android:name=".PuntuacionesActivity" android:exported="false"/>' },
+    { id:'android.hardware.camera',                donde:'manifest',    xml:'<uses-feature android:name="android.hardware.camera" android:required="false"/>' },
+    { id:'android.hardware.wifi',                  donde:'manifest',    xml:'<uses-feature android:name="android.hardware.wifi"/>' },
+    { id:'android.hardware.sensor.accelerometer',  donde:'manifest',    xml:'<uses-feature android:name="android.hardware.sensor.accelerometer"/>' },
+    { id:'android.permission.BLUETOOTH',           donde:'manifest',    xml:'<uses-permission android:name="android.permission.BLUETOOTH"/>' },
+    { id:'android.permission.SET_WALLPAPER',       donde:'manifest',    xml:'<uses-permission android:name="android.permission.SET_WALLPAPER"/>' },
+    { id:'android.intent.category.DEFAULT',        donde:'filter',      xml:'<category android:name="android.intent.category.DEFAULT"/>' },
+    { id:'.AyudaActivity',                         donde:'application', xml:'<activity android:name=".AyudaActivity" android:exported="false"/>' },
+    { id:'android.hardware.screen.portrait',       donde:'manifest',    xml:'<uses-feature android:name="android.hardware.screen.portrait"/>' },
+    { id:'android.hardware.audio.output',          donde:'manifest',    xml:'<uses-feature android:name="android.hardware.audio.output"/>' },
+    { id:'.TutorialActivity',                      donde:'application', xml:'<activity android:name=".TutorialActivity" android:exported="false"/>' },
+    { id:'android.permission.FLASHLIGHT',          donde:'manifest',    xml:'<uses-permission android:name="android.permission.FLASHLIGHT"/>' }
+  ],
+  // Pesos de las características añadibles (mismo orden que "anadibles")
+  pesos: {
+    // Detector normal: lo "típico de app benigna" baja mucho la puntuación
+    normal:  [-2.304,-0.920,-0.735,-0.524,-0.45,-0.40,-0.35,-0.30,-0.27,-0.24,-0.21,-0.19,-0.17,-0.15,-0.13,-0.12,-0.11,-0.10,-0.09,-0.08,-0.07,-0.06],
+    // Detector reentrenado con ejemplos adversarios: lo añadido apenas cuenta
+    defensa: [-0.30,-0.27,-0.24,-0.22,-0.20,-0.18,-0.17,-0.16,-0.15,-0.14,-0.13,-0.12,-0.11,-0.10,-0.09,-0.08,-0.07,-0.06,-0.05,-0.04,-0.03,-0.02]
+  }
+};
+
+/* Manifiesto inicial. lock = característica maliciosa bloqueada; anchor = punto de inserción */
+const MANIFEST = [
+  { t:'<?xml version="1.0" encoding="utf-8"?>' },
+  { t:'<manifest xmlns:android="http://schemas.android.com/apk/res/android"' },
+  { t:'    package="com.horarios.bus">' },
+  { t:'  <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="33"/>' },
+  { t:'  <uses-permission android:name="android.permission.SEND_SMS"/>', lock:true },
+  { t:'  <uses-permission android:name="android.permission.READ_CONTACTS"/>', lock:true },
+  { t:'  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>', lock:true },
+  { t:'  <application android:label="Horarios Bus" android:icon="@mipmap/ic_launcher">' },
+  { t:'    <activity android:name=".HorariosActivity" android:exported="true">' },
+  { t:'      <intent-filter>' },
+  { t:'        <category android:name="android.intent.category.LAUNCHER"/>' },
+  { t:'      </intent-filter>', anchor:'filter' },
+  { t:'    </activity>' },
+  { t:'    <receiver android:name=".ArranqueReceiver" android:exported="false"/>' },
+  { t:'    <service android:name=".SmsService"/>' },
+  { t:'  </application>', anchor:'application' },
+  { t:'</manifest>', anchor:'manifest' }
+];
+const INDENT = { manifest:'  ', application:'    ', filter:'        ' };
+
+const $ = id => document.getElementById(id);
+const sig = z => 1/(1+Math.exp(-z));
+const LOCK_SVG = '<svg width="0.95em" height="0.95em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" fill-opacity=".18"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+
+let state, autoTimer = null, shownP = 0, tweenRaf = null;
+
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function highlight(raw){
+  if (/^\s*<\?/.test(raw)) return '<span class="t-pi">'+esc(raw)+'</span>';
+  // Un solo recorrido: etiquetas, atributos, cadenas
+  return raw.replace(/(<\/?[\w.-]+)|([\w:.-]+)(?==)|("[^"]*")|(\/?>)|([^<"\w\/>]+|[\s\S])/g, (m,tag,att,str,end,other) => {
+    if (tag) return '<span class="t-tag">'+esc(tag)+'</span>';
+    if (att) return '<span class="t-att">'+esc(att)+'</span>';
+    if (str) return '<span class="t-str">'+esc(str)+'</span>';
+    if (end) return '<span class="t-tag">'+esc(end)+'</span>';
+    return esc(m);
+  });
+}
+function makeLine(text, kind){
+  const d = document.createElement('div');
+  d.className = 'ln' + (kind ? ' '+kind : '');
+  d.innerHTML = '<span class="num"></span><span class="mk"></span><span class="tx"></span>';
+  d.querySelector('.tx').innerHTML = highlight(text);
+  if (kind === 'locked') d.querySelector('.mk').innerHTML = LOCK_SVG;
+  if (kind === 'added')  d.querySelector('.mk').textContent = '+';
+  return d;
+}
+function renumber(){
+  [...$('code').children].forEach((el,i) => el.querySelector('.num').textContent = i+1);
+}
+
+function score(){
+  let z = CONFIG.sesgo;
+  for (const k in CONFIG.bloqueadas) z += CONFIG.bloqueadas[k];
+  const W = CONFIG.pesos[state.modo];
+  state.added.forEach(i => z += W[i]);
+  return sig(z);
+}
+const fmt1 = p => (p*100).toFixed(1).replace('.',',') + ' %';
+const fmt0 = p => Math.round(p*100) + ' %';
+
+function tweenTo(p){
+  cancelAnimationFrame(tweenRaf);
+  const from = shownP, t0 = performance.now(), dur = 550;
+  const tick = now => {
+    const k = Math.min(1,(now-t0)/dur), e = 1-Math.pow(1-k,3);
+    shownP = from + (p-from)*e;
+    $('pct').textContent = fmt1(shownP);
+    if (k < 1) tweenRaf = requestAnimationFrame(tick);
+  };
+  tweenRaf = requestAnimationFrame(tick);
+}
+
+function render(){
+  const p = score();
+  const benign = p < CONFIG.umbral;
+  tweenTo(p);
+  $('gauge').querySelector('.fill').style.width = (p*100)+'%';
+  $('gauge').classList.toggle('benign', benign);
+  const v = $('verdict');
+  const txt = benign ? 'BENIGNA' : 'MALWARE';
+  if (v.textContent !== txt){ v.classList.remove('flip'); void v.offsetWidth; v.classList.add('flip'); }
+  v.textContent = txt;
+  v.classList.toggle('benign', benign);
+  $('count').textContent = state.added.length;
+  const atLimit = state.added.length >= CONFIG.maxCambios;
+  $('btnStep').disabled = benign || atLimit;
+  if (benign){
+    $('badgeSm').textContent = 'evasión lograda con ' + state.added.length + '/' + CONFIG.maxCambios + ' cambios';
+    $('badge').classList.add('show');
+  } else $('badge').classList.remove('show');
+  $('badgeDef').classList.toggle('show', !benign && atLimit && state.modo === 'defensa');
+  if (benign || atLimit) stopAuto();
+}
+
+function reset(){
+  stopAuto();
+  state = { added: [], modo: $('sw').classList.contains('on') ? 'defensa' : 'normal' };
+  const code = $('code'); code.innerHTML = '';
+  MANIFEST.forEach(l => {
+    const el = makeLine(l.t, l.lock ? 'locked' : '');
+    if (l.anchor) el.dataset.anchor = l.anchor;
+    if (l.lock) bindLocked(el);
+    code.appendChild(el);
+  });
+  renumber();
+  $('xmlwrap').scrollTop = 0;
+  hideTip(true);
+  $('log').innerHTML = '<div class="empty">Cada paso JSMA añade la característica inofensiva que más baja P(malware).</div>';
+  shownP = score();
+  $('pct').textContent = fmt1(shownP);
+  render();
+}
+
+function step(){
+  if (state.added.length >= CONFIG.maxCambios || score() < CONFIG.umbral) return false;
+  // JSMA (versión simplificada): entre las características aún a 0, elegir la que más baja la puntuación
+  const W = CONFIG.pesos[state.modo];
+  let best = -1;
+  CONFIG.anadibles.forEach((f,i) => {
+    if (state.added.includes(i)) return;
+    if (best < 0 || W[i] < W[best]) best = i;
+  });
+  if (best < 0) return false;
+  const f = CONFIG.anadibles[best];
+  state.added.push(best);
+  const anchor = $('code').querySelector('[data-anchor="'+f.donde+'"]');
+  const el = makeLine(INDENT[f.donde] + f.xml, 'added');
+  $('code').insertBefore(el, anchor);
+  renumber();
+  scrollToLine(el);
+  const p = score();
+  const log = $('log');
+  const empty = log.querySelector('.empty'); if (empty) empty.remove();
+  const row = document.createElement('div');
+  row.textContent = 'Paso ' + state.added.length + ': añade ' + f.id + ' → ' + fmt0(p);
+  if (p < CONFIG.umbral) row.classList.add('flipline');
+  log.prepend(row);
+  render();
+  return true;
+}
+
+function scrollToLine(el){
+  const w = $('xmlwrap');
+  setTimeout(() => {
+    if (w.scrollHeight <= w.clientHeight) return;
+    const target = el.offsetTop + el.offsetHeight - w.clientHeight + 40;
+    if (target > w.scrollTop) w.scrollTo({ top: target, behavior: 'smooth' });
+  }, 30);
+}
+
+/* Modo automático */
+function startAuto(){
+  if (autoTimer) { stopAuto(); return; }
+  if (!step()) return;
+  autoTimer = setInterval(() => { if (!step()) stopAuto(); }, CONFIG.autoMs[state.modo]);
+}
+function stopAuto(){ clearInterval(autoTimer); autoTimer = null; }
+
+/* Tooltip de las líneas bloqueadas */
+let pinned = null;
+function showTip(el){
+  const tip = $('tip');
+  const locks = $('code').querySelectorAll('.ln.locked'), last = locks[locks.length-1];
+  tip.style.top = (last.offsetTop + last.offsetHeight + 8) + 'px';
+  tip.classList.add('show');
+}
+function hideTip(force){ if (force) pinned = null; if (!pinned) $('tip').classList.remove('show'); }
+function bindLocked(el){
+  el.addEventListener('mouseenter', () => showTip(el));
+  el.addEventListener('mouseleave', () => { if (pinned) showTip(pinned); else hideTip(); });
+  el.addEventListener('click', e => {
+    e.stopPropagation();
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+    pinned = (pinned === el) ? null : el;
+    if (pinned) showTip(el); else hideTip();
+  });
+}
+document.addEventListener('click', () => hideTip(true));
+
+function toggleDefense(){
+  const on = !$('sw').classList.contains('on');
+  $('sw').classList.toggle('on', on);
+  $('sw').setAttribute('aria-checked', on);
+  $('swRow').classList.toggle('on', on);
+  reset();
+}
+
+$('btnStep').addEventListener('click', () => { stopAuto(); step(); });
+$('btnReset').addEventListener('click', reset);
+$('swRow').addEventListener('click', toggleDefense);
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'a'){ stopAuto(); step(); }
+  else if (e.code === 'Space'){ e.preventDefault(); startAuto(); }
+  else if (k === 'r') reset();
+  else if (k === 'd') toggleDefense();
+  else return;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+});
+
+$('maxRules').textContent = $('max').textContent = CONFIG.maxCambios;
+reset();
+</script>
+</body>
+</html>
